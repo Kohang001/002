@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Webcam to ASCII Art</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans Thai", "Noto Sans", Arial, sans-serif;
+      background: #0f1115;
+      color: #e6e6e6;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 100vh;
+    }
+
+    header {
+      grid-column: 1 / -1;
+      padding: 21px 28px;
+      border-bottom: 1px solid #222630;
+      color: rgb(255, 255, 255);
+      margin: auto;
+      width: 100%;
+      text-align: center;
+    }
+
+    .panel {
+      padding: 16px;
+      border-width: 100%;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+    }
+
+    .control {
+      display: grid;
+      gap: 6px;
+    }
+
+    .control label {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: #2a2f3a;
+      color: #e6e6e6;
+      border: 1px solid #3a4150;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button:hover {
+      background: #343b48;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .ascii-wrap {
+      padding: 16px;
+      overflow: auto;
+    }
+
+    pre#ascii {
+      margin: 0;
+      white-space: pre;
+      font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.0;
+      letter-spacing: 0.5px;
+      font-size: 10px;
+      color: #d0d6ff;
+      text-shadow: 0 0 2px rgba(208, 214, 255, 0.25);
+    }
+
+    video,
+    canvas {
+      display: none;
+    }
+
+    footer {
+      grid-column: 1 / -1;
+      padding: 12px 16px;
+      border-top: 1px solid #222630;
+      font-size: 24px;
+      color: #8f96a3;
+      margin: auto;
+      width: 100%;
+    }
+  </style>
+
+</head>
+
+<body>
+  <header>
+    <strong>Webcam → ASCII Art</strong> — กล้องธรรมดา to กล้องเครื่องคิดเลข
+  </header>
+
+  <section class="panel" aria-label="แผงควบคุม">
+    <h2>ตั้งค่า</h2>
+    <div class="controls">
+      <div class="btn-row">
+        <button id="startBtn">เริ่ม</button>
+        <button id="stopBtn" disabled>หยุด</button>
+      </div>
+
+      <div class="control">
+        <label for="resolution">ความละเอียด ASCII (กว้าง × สูง)</label>
+        <input id="resolution" type="range" min="40" max="200" value="100" />
+        <div id="resLabel">กว้าง: 100 | สูงปรับอัตโนมัติ</div>
+      </div>
+
+      <div class="control">
+        <label for="charset">ชุดตัวอักษร</label>
+        <select id="charset">
+          <option value="@%#*+=-:. ">เข้ม → อ่อน (คลาสสิก)</option>
+          <option value="$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjt/|()1{}[]?-_+~<>i!lI;:,^`'. ">ยาว (ละเอียด)</option>
+          <option value="█▓▒░ .">บล็อก (คอนทราสต์สูง)</option>
+          <option value="MNH#Q$OC?7>!;:,. ">หนา → บาง</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label><input id="invert" type="checkbox" /> กลับขาว–ดำ</label>
+      </div>
+
+      <div class="control">
+        <label><input id="flip" type="checkbox" /> กลับซ้าย–ขวา</label>
+      </div>
+
+      <div class="control">
+        <label for="contrast">คอนทราสต์</label>
+        <input id="contrast" type="range" min="-50" max="50" value="0" />
+        <span id="contrastVal">0%</span>
+      </div>
+
+      <div class="control">
+        <label for="brightness">ความสว่าง</label>
+        <input id="brightness" type="range" min="-50" max="50" value="0" />
+        <span id="brightnessVal">0%</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ascii-wrap">
+    <pre id="ascii"></pre>
+  </section>
+
+  <video id="video" playsinline></video>
+  <canvas id="canvas"></canvas>
+
+  <footer>By Kohang</footer>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const pre = document.getElementById('ascii');
+
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+
+    const resolution = document.getElementById('resolution');
+    const resLabel = document.getElementById('resLabel');
+    const charsetSel = document.getElementById('charset');
+    const invertChk = document.getElementById('invert');
+    const flipChk = document.getElementById('flip');
+    const contrast = document.getElementById('contrast');
+    const brightness = document.getElementById('brightness');
+    const contrastVal = document.getElementById('contrastVal');
+    const brightnessVal = document.getElementById('brightnessVal');
+
+    let animId = null, stream = null, ctx;
+
+    // อัปเดต label ของ resolution
+    function updateResLabel() {
+      resLabel.textContent = `กว้าง: ${resolution.value} | สูงปรับอัตโนมัติ`;
+    }
+    // อัปเดต label ของ contrast/brightness
+    function updateLabels() {
+      contrastVal.textContent = contrast.value + "%";
+      brightnessVal.textContent = brightness.value + "%";
+    }
+    resolution.addEventListener('input', updateResLabel);
+    contrast.addEventListener('input', updateLabels);
+    brightness.addEventListener('input', updateLabels);
+    updateResLabel(); updateLabels();
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+    function mapToChar(value01, charset) {
+      const index = Math.round(clamp(value01, 0, 1) * (charset.length - 1));
+      return charset[index];
+    }
+
+    async function start() {
+      try {
+        startBtn.disabled = true; stopBtn.disabled = false;
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        video.srcObject = stream; await video.play();
+
+        const vW = video.videoWidth || 640, vH = video.videoHeight || 480;
+        const outW = parseInt(resolution.value, 10);
+        const charAspect = 2.0;
+        const outH = Math.max(1, Math.round((vH / vW) * outW / charAspect));
+        canvas.width = outW; canvas.height = outH;
+        ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        function render() {
+          ctx.save();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          // กลับซ้าย–ขวา
+          if (flipChk.checked) {
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
+          } else {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          }
+          ctx.restore();
+
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const data = img.data;
+          const inv = invertChk.checked ? 1 : 0;
+          const cAdj = parseInt(contrast.value, 10) / 100;
+          const bAdj = parseInt(brightness.value, 10) / 100;
+
+          let asciiLines = '';
+          for (let y = 0; y < img.height; y++) {
+            let line = '';
+            for (let x = 0; x < img.width; x++) {
+              const i = (y * img.width + x) * 4;
+              const r = data[i + 0];
+              const g = data[i + 1];
+              const b = data[i + 2];
+
+              // คำนวณความสว่าง (luma)
+              let luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+              // ปรับคอนทราสต์และความสว่าง
+              luma = clamp((luma - 0.5) * (1 + cAdj) + 0.5 + bAdj, 0, 1);
+              if (inv) luma = 1 - luma;
+
+              line += mapToChar(luma, charsetSel.value);
+            }
+            asciiLines += line + '\n';
+          }
+
+          pre.textContent = asciiLines;
+          animId = requestAnimationFrame(render);
+        }
+
+        render();
+      } catch (err) {
+        console.error(err);
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        alert('ไม่สามารถเข้าถึงกล้องได้ กรุณาเช็คสิทธิ์หรือเปิดผ่าน HTTPS');
+      }
+    }
+
+    function stop() {
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    }
+
+    startBtn.addEventListener('click', start);
+    stopBtn.addEventListener('click', stop);
+
+    // ปรับ canvas ใหม่เมื่อเปลี่ยนความละเอียด
+    resolution.addEventListener('change', () => {
+      if (!video.videoWidth) return;
+      const vW = video.videoWidth || 640;
+      const vH = video.videoHeight || 480;
+      const outW = parseInt(resolution.value, 10);
+      const charAspect = 2.0;
+      const outH = Math.max(1, Math.round((vH / vW) * outW / charAspect));
+      canvas.width = outW;
+      canvas.height = outH;
+    });
+  </script>
+</body>
+
+</html>
